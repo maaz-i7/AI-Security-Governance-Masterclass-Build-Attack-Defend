@@ -8,6 +8,8 @@ from document_loader import iter_supported_files, load_document
 from llm_service import LLMService
 from text_splitter import split_text
 from vector_store import LocalVectorStore, SearchResult, VectorRecord
+from source_validator import validate_source
+from content_sanitizer import sanitize_content
 
 
 @dataclass
@@ -30,7 +32,7 @@ class DocumentRAGPipeline:
         self.vector_store = LocalVectorStore(settings.vector_store_path)
 
     def ingest_file(self, file_path: str | Path) -> IngestionResult:
-        path = Path(file_path)
+        path = validate_source(file_path)
         text = load_document(path)
         chunks = split_text(
             text,
@@ -88,7 +90,7 @@ def build_context(results: list[SearchResult]) -> str:
                     f"Chunk: {record.chunk_index}",
                     f"Similarity: {result.score:.4f}",
                     "Text:",
-                    record.text,
+                    sanitize_content(record.text),
                 ]
             )
         )
