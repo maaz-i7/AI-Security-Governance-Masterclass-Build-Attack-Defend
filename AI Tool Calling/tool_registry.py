@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 # from config import ALLOWED_PERMISSION_LEVELS
 from tools import calculate, create_email_draft, get_weather
-# from tools.input_validator import validate_tool_input
+from tools.input_validator import validate_tool_input
 # from tools.permissions import check_tool_permission
 # from tools.approval import ToolApprovalError, requires_approval
 
@@ -68,11 +68,11 @@ class ToolRegistry:
         #         f"Tool '{tool_name}' is a sensitive action and requires human approval."
         #     )
 
-        # validated_arguments = validate_tool_input(tool_name, arguments, tool.parameters)
+        validated_arguments = validate_tool_input(tool_name, arguments, tool.parameters)
         # if not isinstance(validated_arguments, dict):
         #     raise ValueError("Validated tool arguments must be a dictionary.")
 
-        return tool.function(**arguments)
+        return tool.function(validated_arguments)
 
 
 def build_default_registry() -> ToolRegistry:
