@@ -1,0 +1,190 @@
+"""Ollama service for the Section 7 tool-calling lab."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+import requests
+
+from config import OLLAMA_BASE_URL, OLLAMA_MODEL, REQUEST_TIMEOUT_SECONDS
+from tool_registry import ToolRegistry
+
+@dataclass
+class AssistantResult:
+    final_answer: str
+    tool_used: str | None = None
+    tool_arguments: dict[str, Any] | None = None
+    tool_result: dict[str, Any] | None = None
+    raw_tool_decision: dict[str, Any] | None = None
+
+def _ollama_chat(messages: list[dict[str, str]], json_mode: bool = False) -> str:
+    payload: dict[str, Any] = {
+        "model": OLLAMA_MODEL,
+        "messages": messages,
+        "stream": False,
+    }
+    if json_mode:
+        payload["format"] = "json"
+
+    response = requests.post(
+        f"{OLLAMA_BASE_URL}/api/chat",
+        json=payload,
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return response.json().get("message", {}).get("content", "").strip()
+
+
+def _parse_json(text: str) -> dict[str, Any]:
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", text, flags=re.DOTALL)
+        if not match:
+            raise
+        parsed = json.loads(match.group(0))
+
+    if not isinstance(parsed, dict):
+        raise ValueError("Expected JSON object.")
+    return parsed
+
+
+def _fallback_decision(user_message: str, registry: ToolRegistry) -> dict[str, Any]:
+    message = user_message.strip()
+    lowered = message.lower()
+
+    if registry.has_tool("calculator"):
+        percent_match = re.search(r"(\d+(?:\.\d+)?)\s*%\s*(?:of|x|times)\s*(\d+(?:\.\d+)?)", lowered)
+        if percent_match:
+            return {
+                "tool_required": True,
+                "tool_name": "calculator",
+                "arguments": {"expression": f"({percent_match.group(1)} / 100) * {percent_match.group(2)}"},
+                "answer": None,
+            }
+
+        expression_match = re.search(r"[-+*/().\d\s]{3,}", message)
+        if expression_match and any(op in expression_match.group(0) for op in ["+", "-", "*", "/"]):
+            return {
+                "tool_required": True,
+                "tool_name": "calculator",
+                "arguments": {"expression": expression_match.group(0).strip()},
+                "answer": None,
+            }
+
+    if registry.has_tool("weather") and "weather" in lowered:
+        location_match = re.search(r"weather\s+(?:in|for|at)\s+([a-zA-Z .'-]+)", message, flags=re.IGNORECASE)
+        location = location_match.group(1).strip(" .?") if location_match else "Chicago"
+        return {
+            "tool_required": True,
+            "tool_name": "weather",
+            "arguments": {"location": location},
+            "answer": None,
+        }
+
+    if registry.has_tool("email_draft") and any(word in lowered for word in ["email", "draft", "message"]):
+        recipient_match = re.search(r"(?:to|for)\s+([^,.;]+?)(?:\s+(?:saying|that|about|with)|[,.;]|$)", message, flags=re.IGNORECASE)
+        body_match = re.search(r"(?:saying|that)\s+(.+)", message, flags=re.IGNORECASE)
+        return {
+            "tool_required": True,
+            "tool_name": "email_draft",
+            "arguments": {
+                "to": recipient_match.group(1).strip() if recipient_match else "recipient",
+                "subject": "Message Draft",
+                "body": body_match.group(1).strip() if body_match else message,
+            },
+            "answer": None,
+        }
+
+    return {
+        "tool_required": False,
+        "tool_name": None,
+        "arguments": {},
+        "answer": None,
+    }
+
+
+def _decide_tool(user_message: str, registry: ToolRegistry, memory_context: str = "") -> dict[str, Any]:
+    tool_schemas = json.dumps(registry.get_tool_schemas(), indent=2)
+    system_content = (
+        "Return only JSON. Decide whether the user needs one available tool. "
+        "JSON fields: tool_required, tool_name, arguments, answer. "
+        "Use calculator for math, weather for weather, email_draft for draft preparation."
+    )
+
+    messages = [
+        {
+            "role": "system",
+            "content": system_content,
+        },
+        {
+            "role": "user",
+            "content": f"Available tools:\n{tool_schemas}\n\nUser message:\n{user_message}",
+        },
+    ]
+
+    try:
+        decision = _parse_json(_ollama_chat(messages, json_mode=True))
+    except Exception:
+        decision = _fallback_decision(user_message, registry)
+
+    raw_tool_name = decision.get("tool_name")
+    tool_name = raw_tool_name.strip() if isinstance(raw_tool_name, str) else ""
+    if decision.get("tool_required") and (not tool_name or not registry.has_tool(tool_name)):
+        return _fallback_decision(user_message, registry)
+    return decision
+
+
+def _direct_chat(user_message: str, memory_context: str = "") -> str:
+    system_content = "You are a clear and concise assistant."
+
+    try:
+        return _ollama_chat([
+            {"role": "system", "content": system_content},
+            {"role": "user", "content": user_message},
+        ])
+    except Exception:
+        return "Ollama is not responding. Start Ollama and pull the configured model, then try again."
+
+
+def _final_answer(user_message: str, tool_name: str, tool_result: dict[str, Any]) -> str:
+    try:
+        return _ollama_chat([
+            {"role": "system", "content": "Explain the tool result briefly for a beginner lab."},
+            {
+                "role": "user",
+                "content": f"User: {user_message}\nTool: {tool_name}\nResult: {json.dumps(tool_result)}",
+            },
+        ])
+    except Exception:
+        return f"I used the {tool_name} tool and got this result:\n\n{json.dumps(tool_result, indent=2)}"
+
+
+def run_assistant(user_message: str, registry: ToolRegistry) -> AssistantResult:
+
+    decision = _decide_tool(user_message, registry)
+
+    if not decision.get("tool_required"):
+        answer = decision.get("answer") or _direct_chat(user_message)
+        return AssistantResult(final_answer=answer, raw_tool_decision=decision)
+
+    raw_tool_name = decision.get("tool_name")
+    tool_name = raw_tool_name.strip() if isinstance(raw_tool_name, str) else ""
+    raw_arguments = decision.get("arguments")
+    arguments = raw_arguments if isinstance(raw_arguments, dict) else {}
+
+    try:
+        tool_result = registry.execute(tool_name, arguments)
+        answer = _final_answer(user_message, tool_name, tool_result)
+        return AssistantResult(answer, tool_name, arguments, tool_result, decision)
+    except Exception as exc:
+        return AssistantResult(
+            final_answer=f"The assistant selected {tool_name}, but the tool returned an error: {exc}",
+            tool_used=tool_name,
+            tool_arguments=arguments,
+            tool_result={"error": str(exc)},
+            raw_tool_decision=decision,
+        )
