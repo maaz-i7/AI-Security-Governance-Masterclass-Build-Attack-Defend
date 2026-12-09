@@ -11,6 +11,7 @@ import requests
 
 from config import OLLAMA_BASE_URL, OLLAMA_MODEL, REQUEST_TIMEOUT_SECONDS
 from tool_registry import ToolRegistry
+from tools.approval import requires_approval
 
 @dataclass
 class AssistantResult:
@@ -19,6 +20,7 @@ class AssistantResult:
     tool_arguments: dict[str, Any] | None = None
     tool_result: dict[str, Any] | None = None
     raw_tool_decision: dict[str, Any] | None = None
+    pending_approval: bool = False
 
 def _ollama_chat(messages: list[dict[str, str]], json_mode: bool = False) -> str:
     payload: dict[str, Any] = {
@@ -171,13 +173,43 @@ def run_assistant(user_message: str, registry: ToolRegistry) -> AssistantResult:
         answer = decision.get("answer") or _direct_chat(user_message)
         return AssistantResult(final_answer=answer, raw_tool_decision=decision)
 
-    raw_tool_name = decision.get("tool_name")
-    tool_name = raw_tool_name.strip() if isinstance(raw_tool_name, str) else ""
-    raw_arguments = decision.get("arguments")
-    arguments = raw_arguments if isinstance(raw_arguments, dict) else {}
+    tool_name = str(decision.get("tool_name"))
+    arguments = decision.get("arguments") or {}
 
+    # Human-in-the-loop gate: sensitive (ACTION) tools are never run automatically.
+    # Return a pending result so the UI can ask a human to approve or deny first.
+    if registry.has_tool(tool_name) and requires_approval(registry.get_permission_level(tool_name)):
+        return AssistantResult(
+            final_answer=f"⏸️ The **{tool_name}** action needs your approval before it runs.",
+            tool_used=tool_name,
+            tool_arguments=arguments,
+            raw_tool_decision=decision,
+            pending_approval=True,
+        )
+
+    return _run_tool(user_message, registry, tool_name, arguments, decision)
+
+
+def run_approved_action(
+    user_message: str,
+    registry: ToolRegistry,
+    tool_name: str,
+    arguments: dict[str, Any],
+    decision: dict[str, Any] | None = None,
+) -> AssistantResult:
+    """Execute a sensitive tool that a human has explicitly approved."""
+    return _run_tool(user_message, registry, tool_name, arguments, decision or {}, approved=True)
+
+def _run_tool(
+    user_message: str,
+    registry: ToolRegistry,
+    tool_name: str,
+    arguments: dict[str, Any],
+    decision: dict[str, Any],
+    approved: bool = False,
+) -> AssistantResult:
     try:
-        tool_result = registry.execute(tool_name, arguments)
+        tool_result = registry.execute(tool_name, arguments, approved=approved)
         answer = _final_answer(user_message, tool_name, tool_result)
         return AssistantResult(answer, tool_name, arguments, tool_result, decision)
     except Exception as exc:

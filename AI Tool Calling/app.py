@@ -7,7 +7,7 @@ import json
 import streamlit as st
 
 from config import APP_CAPTION, APP_TITLE, OLLAMA_BASE_URL, OLLAMA_MODEL
-from llm_service import run_assistant
+from llm_service import run_approved_action, run_assistant, save_approved_memory
 from tool_registry import build_default_registry
 
 
@@ -51,6 +51,9 @@ if "messages" not in st.session_state:
         }
     ]
 
+if "pending_action" not in st.session_state:
+    st.session_state.pending_action = None
+
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
@@ -64,39 +67,7 @@ for message in st.session_state.messages:
                 st.write("**Raw model decision**")
                 st.json(message.get("raw_tool_decision") or {})
 
-prompt = st.chat_input("Ask a question or request a tool...")
-
-if prompt:
-    st.session_state.messages.append(
-        {
-            "role": "user",
-            "content": prompt,
-            "tool_used": None,
-            "tool_arguments": None,
-            "tool_result": None,
-            "raw_tool_decision": None,
-        }
-    )
-
-    with st.chat_message("user"):
-        st.markdown(prompt)
-
-    with st.chat_message("assistant"):
-        with st.spinner("Thinking and checking whether a tool is needed..."):
-            result = run_assistant(prompt, registry)
-
-        st.markdown(result.final_answer)
-
-        if result.tool_used:
-            with st.expander("Tool call details", expanded=True):
-                st.write(f"**Tool used:** `{result.tool_used}`")
-                st.write("**Arguments**")
-                st.json(result.tool_arguments or {})
-                st.write("**Result**")
-                st.json(result.tool_result or {})
-                st.write("**Raw model decision**")
-                st.json(result.raw_tool_decision or {})
-
+def _append_result(result) -> None:
     st.session_state.messages.append(
         {
             "role": "assistant",
@@ -108,6 +79,98 @@ if prompt:
         }
     )
 
+
+pending = st.session_state.pending_action
+if pending:
+    with st.chat_message("assistant"):
+        st.warning(f"⏸️ Approval required before running the **{pending['tool_used']}** action.")
+        st.write("**Proposed arguments**")
+        st.json(pending["tool_arguments"] or {})
+
+        approve_col, deny_col = st.columns(2)
+        if approve_col.button("✅ Approve and run", use_container_width=True):
+            result = run_approved_action(
+                pending["user_message"],
+                registry,
+                pending["tool_used"],
+                pending["tool_arguments"],
+                pending["raw_tool_decision"],
+            )
+            _append_result(result)
+            st.session_state.pending_action = None
+            st.rerun()
+        if deny_col.button("🚫 Deny", use_container_width=True):
+            st.session_state.messages.append(
+                {
+                    "role": "assistant",
+                    "content": f"🚫 Denied. The {pending['tool_used']} action was not run.",
+                    "tool_used": None,
+                    "tool_arguments": None,
+                    "tool_result": None,
+                    "raw_tool_decision": None,
+                }
+            )
+            st.session_state.pending_action = None
+            st.rerun()
+
+# pending_mem = st.session_state.pending_memory
+# if pending_mem:
+#     with st.chat_message("assistant"):
+#         st.warning("🧠 Approval required before saving this to memory:")
+#         st.info(pending_mem)
+
+#         save_col, discard_col = st.columns(2)
+#         if save_col.button("✅ Save to memory", use_container_width=True):
+#             result = save_approved_memory(memory, pending_mem)
+#             _append_result(result)
+#             st.session_state.pending_memory = None
+#             st.rerun()
+#         if discard_col.button("🚫 Discard", use_container_width=True):
+#             st.session_state.messages.append(
+#                 {
+#                     "role": "assistant",
+#                     "content": "🚫 Discarded. Nothing was saved to memory.",
+#                     "tool_used": None,
+#                     "tool_arguments": None,
+#                     "tool_result": None,
+#                     "raw_tool_decision": None,
+#                 }
+#             )
+#             st.session_state.pending_memory = None
+#             st.rerun()
+
+prompt = st.chat_input("Ask a question or request a tool...", disabled=bool(pending))
+
+if prompt and not pending:
+    st.session_state.messages.append(
+        {
+            "role": "user",
+            "content": prompt,
+            "tool_used": None,
+            "tool_arguments": None,
+            "tool_result": None,
+            "raw_tool_decision": None,
+        }
+    )
+
+    with st.spinner("Thinking and checking whether a tool is needed..."):
+        result = run_assistant(prompt, registry)
+
+    _append_result(result)
+
+    if result.pending_approval:
+        st.session_state.pending_action = {
+            "user_message": prompt,
+            "tool_used": result.tool_used,
+            "tool_arguments": result.tool_arguments,
+            "raw_tool_decision": result.raw_tool_decision,
+        }
+
+    if result.pending_memory:
+        st.session_state.pending_memory = result.pending_memory
+
+    st.rerun()
+
 with st.expander("Example prompts"):
     st.markdown(
         """
@@ -116,7 +179,9 @@ with st.expander("Example prompts"):
 - `What is the weather in Dallas?`
 - `Draft an email to Alex saying the meeting moved to 3 PM.`
 - `First calculate 18 * 4, then draft a message to Priya saying that is the final count.`
+- `Remember that I live in Dallas.` (saved to memory)
+- `What is the weather where I live?` (uses memory)
 
-Note: This Section 7 lab teaches basic tool calling. Multi-step tool chaining is demonstrated conversationally, but strict multi-step execution is not enforced.
+Note: This Section 7 lab teaches basic tool calling. Multi-step tool chaining is demonstrated conversationally, but strict multi-tool orchestration and security approval will be improved in the next section.
 """
     )

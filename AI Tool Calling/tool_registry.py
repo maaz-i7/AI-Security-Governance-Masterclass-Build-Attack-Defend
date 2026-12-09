@@ -13,7 +13,7 @@ from config import ALLOWED_PERMISSION_LEVELS
 from tools import calculate, create_email_draft, get_weather
 from tools.input_validator import validate_tool_input
 from tools.permissions import check_tool_permission, READ, ACTION
-# from tools.approval import ToolApprovalError, requires_approval
+from tools.approval import ToolApprovalError, requires_approval
 
 
 @dataclass(frozen=True)
@@ -63,10 +63,10 @@ class ToolRegistry:
 
         check_tool_permission(tool_name, tool.permission_level, ALLOWED_PERMISSION_LEVELS)
 
-        # if requires_approval(tool.permission_level) and not approved:
-        #     raise ToolApprovalError(
-        #         f"Tool '{tool_name}' is a sensitive action and requires human approval."
-        #     )
+        if requires_approval(tool.permission_level) and not approved:
+            raise ToolApprovalError(
+                f"Tool '{tool_name}' is a sensitive action and requires human approval."
+            )
 
         validated_arguments = validate_tool_input(tool_name, arguments, tool.parameters)
         if not isinstance(validated_arguments, dict):
