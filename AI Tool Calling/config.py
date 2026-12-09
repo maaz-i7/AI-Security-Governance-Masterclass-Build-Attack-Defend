@@ -25,13 +25,13 @@ APP_CAPTION = "Section 7 Lab: Build a basic assistant that can call calculator, 
 
 REQUEST_TIMEOUT_SECONDS = _parse_timeout(os.getenv("REQUEST_TIMEOUT_SECONDS"), 60)
 
-# # Permission levels the assistant is currently allowed to run. Withhold "action"
-# # to block every side-effecting tool with a single policy change.
-# ALLOWED_PERMISSION_LEVELS = {
-#     level.strip().lower()
-#     for level in os.getenv("ALLOWED_PERMISSION_LEVELS", "read,action").split(",")
-#     if level.strip()
-# }
+# Permission levels the assistant is currently allowed to run. Withhold "action"
+# to block every side-effecting tool with a single policy change.
+ALLOWED_PERMISSION_LEVELS = {
+    level.strip().lower()
+    for level in os.getenv("ALLOWED_PERMISSION_LEVELS", "read,action").split(",")
+    if level.strip()
+}
 
 # # Where the assistant's persistent memory is stored (Lab 4).
 # MEMORY_FILE = os.getenv("MEMORY_FILE", "memory.json")

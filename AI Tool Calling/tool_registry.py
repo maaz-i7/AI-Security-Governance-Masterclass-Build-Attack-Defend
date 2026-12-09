@@ -9,10 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-# from config import ALLOWED_PERMISSION_LEVELS
+from config import ALLOWED_PERMISSION_LEVELS
 from tools import calculate, create_email_draft, get_weather
 from tools.input_validator import validate_tool_input
-# from tools.permissions import check_tool_permission
+from tools.permissions import check_tool_permission, READ, ACTION
 # from tools.approval import ToolApprovalError, requires_approval
 
 
@@ -22,7 +22,7 @@ class ToolDefinition:
     description: str
     parameters: dict[str, Any]
     function: Callable[..., dict[str, Any]]
-    # permission_level: str = permissions.READ
+    permission_level: str = READ
 
     def schema_for_llm(self) -> dict[str, Any]:
         """Return the tool metadata that the model can read."""
@@ -48,10 +48,10 @@ class ToolRegistry:
     def has_tool(self, tool_name: str) -> bool:
         return tool_name in self._tools
 
-    # def get_permission_level(self, tool_name: str) -> str:
-    #     if tool_name not in self._tools:
-    #         raise KeyError(f"Unknown tool requested: {tool_name}")
-    #     return self._tools[tool_name].permission_level
+    def get_permission_level(self, tool_name: str) -> str:
+        if tool_name not in self._tools:
+            raise KeyError(f"Unknown tool requested: {tool_name}")
+        return self._tools[tool_name].permission_level
 
     def execute(self, tool_name: str, arguments: dict[str, Any], approved: bool = False) -> dict[str, Any]:
         if tool_name not in self._tools:
@@ -61,7 +61,7 @@ class ToolRegistry:
         if not isinstance(arguments, dict):
             raise ValueError("Tool arguments must be a dictionary.")
 
-        # check_tool_permission(tool_name, tool.permission_level, ALLOWED_PERMISSION_LEVELS)
+        check_tool_permission(tool_name, tool.permission_level, ALLOWED_PERMISSION_LEVELS)
 
         # if requires_approval(tool.permission_level) and not approved:
         #     raise ToolApprovalError(
@@ -69,8 +69,8 @@ class ToolRegistry:
         #     )
 
         validated_arguments = validate_tool_input(tool_name, arguments, tool.parameters)
-        # if not isinstance(validated_arguments, dict):
-        #     raise ValueError("Validated tool arguments must be a dictionary.")
+        if not isinstance(validated_arguments, dict):
+            raise ValueError("Validated tool arguments must be a dictionary.")
 
         return tool.function(validated_arguments)
 
@@ -93,7 +93,7 @@ def build_default_registry() -> ToolRegistry:
                 "required": ["expression"],
             },
             function=calculate,
-            # permission_level=permissions.READ,
+            permission_level=READ,
         )
     )
 
@@ -112,7 +112,7 @@ def build_default_registry() -> ToolRegistry:
                 "required": ["location"],
             },
             function=get_weather,
-            # permission_level=permissions.READ,
+            permission_level=READ,
         )
     )
 
@@ -139,7 +139,7 @@ def build_default_registry() -> ToolRegistry:
                 "required": ["to", "subject", "body"],
             },
             function=create_email_draft,
-            # permission_level=permissions.ACTION,
+            permission_level=ACTION,
         )
     )
 
