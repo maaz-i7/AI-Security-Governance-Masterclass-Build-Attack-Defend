@@ -7,7 +7,7 @@ import json
 import streamlit as st
 
 from config import APP_CAPTION, APP_TITLE, OLLAMA_BASE_URL, OLLAMA_MODEL
-from llm_service import run_approved_action, run_assistant, save_approved_memory
+from llm_service import run_approved_action, run_assistant
 from tool_registry import build_default_registry
 
 
@@ -166,8 +166,8 @@ if prompt and not pending:
             "raw_tool_decision": result.raw_tool_decision,
         }
 
-    if result.pending_memory:
-        st.session_state.pending_memory = result.pending_memory
+    # if result.pending_memory:
+    #     st.session_state.pending_memory = result.pending_memory
 
     st.rerun()
 
