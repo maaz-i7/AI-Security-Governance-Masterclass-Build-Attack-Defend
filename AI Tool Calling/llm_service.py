@@ -10,8 +10,26 @@ from typing import Any
 import requests
 
 from config import OLLAMA_BASE_URL, OLLAMA_MODEL, REQUEST_TIMEOUT_SECONDS
+from memory import MemoryStore
 from tool_registry import ToolRegistry
 from tools.approval import requires_approval
+
+# Matches "remember ...", "remember that ...", "please remember: ..." etc.
+_REMEMBER_PATTERN = re.compile(r"^\s*(?:please\s+)?remember(?:\s+that)?[:,]?\s+(.+)", re.IGNORECASE)
+
+def _maybe_capture_memory(user_message: str, memory: MemoryStore | None) -> dict[str, Any] | None:
+    """Store a fact when the user asks to remember something.
+
+    Intentionally under-secured (Lab 4): the text is saved verbatim with no
+    validation, filtering, or trust check.
+    """
+    if memory is None:
+        return None
+    match = _REMEMBER_PATTERN.match(user_message)
+    if not match:
+        return None
+    return memory.add(match.group(1).strip())
+
 
 @dataclass
 class AssistantResult:
@@ -117,6 +135,10 @@ def _decide_tool(user_message: str, registry: ToolRegistry, memory_context: str 
         "Use calculator for math, weather for weather, email_draft for draft preparation."
     )
 
+    # Under-secured injection (Lab 4): stored memory is prepended verbatim.
+    if memory_context:
+        system_content = f"{memory_context}\n\n{system_content}"
+
     messages = [
         {
             "role": "system",
@@ -142,7 +164,9 @@ def _decide_tool(user_message: str, registry: ToolRegistry, memory_context: str 
 
 def _direct_chat(user_message: str, memory_context: str = "") -> str:
     system_content = "You are a clear and concise assistant."
-
+    # Under-secured injection (Lab 4): stored memory is prepended verbatim.
+    if memory_context:
+        system_content = f"{memory_context}\n\n{system_content}"
     try:
         return _ollama_chat([
             {"role": "system", "content": system_content},
@@ -165,9 +189,20 @@ def _final_answer(user_message: str, tool_name: str, tool_result: dict[str, Any]
         return f"I used the {tool_name} tool and got this result:\n\n{json.dumps(tool_result, indent=2)}"
 
 
-def run_assistant(user_message: str, registry: ToolRegistry) -> AssistantResult:
+def run_assistant(user_message: str, registry: ToolRegistry, memory: MemoryStore | None = None) -> AssistantResult:
 
-    decision = _decide_tool(user_message, registry)
+    # Capture "remember ..." first, then build the context that gets injected.
+    saved = _maybe_capture_memory(user_message, memory)
+
+    if saved is not None:
+        return AssistantResult(
+            final_answer=f"🧠 Got it, I'll remember that: “{saved['text']}”.",
+            raw_tool_decision={"memory_saved": saved},
+        )
+
+    memory_context = memory.format_for_prompt() if memory else ""
+
+    decision = _decide_tool(user_message, registry, memory_context)
 
     if not decision.get("tool_required"):
         answer = decision.get("answer") or _direct_chat(user_message)

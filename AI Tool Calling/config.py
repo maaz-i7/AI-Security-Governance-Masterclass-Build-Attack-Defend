@@ -34,4 +34,4 @@ ALLOWED_PERMISSION_LEVELS = {
 }
 
 # # Where the assistant's persistent memory is stored (Lab 4).
-# MEMORY_FILE = os.getenv("MEMORY_FILE", "memory.json")
+MEMORY_FILE = os.getenv("MEMORY_FILE", "memory.json")

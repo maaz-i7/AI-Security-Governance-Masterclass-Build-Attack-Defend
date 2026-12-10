@@ -8,6 +8,7 @@ import streamlit as st
 
 from config import APP_CAPTION, APP_TITLE, OLLAMA_BASE_URL, OLLAMA_MODEL
 from llm_service import run_approved_action, run_assistant
+from memory import MemoryStore
 from tool_registry import build_default_registry
 
 
@@ -17,6 +18,7 @@ st.title("🛠️ Tool-Calling Chat Assistant")
 st.caption(APP_CAPTION)
 
 registry = build_default_registry()
+memory = MemoryStore()
 
 with st.sidebar:
     st.header("Lab Configuration")
@@ -30,6 +32,18 @@ with st.sidebar:
         with st.expander(tool["name"]):
             st.write(tool["description"])
             st.json(tool["parameters"])
+
+    st.divider()
+    st.subheader("Assistant Memory")
+    memories = memory.all()
+    if memories:
+        for item in memories:
+            st.markdown(f"- {item['text']}")
+    else:
+        st.caption("No memories yet. Try: `Remember that I live in Dallas.`")
+    if st.button("Clear memory"):
+        memory.clear()
+        st.rerun()
 
     st.divider()
     if st.button("Clear chat"):
@@ -154,7 +168,7 @@ if prompt and not pending:
     )
 
     with st.spinner("Thinking and checking whether a tool is needed..."):
-        result = run_assistant(prompt, registry)
+        result = run_assistant(prompt, registry, memory)
 
     _append_result(result)
 
