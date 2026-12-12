@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from config import MEMORY_FILE
-# from memory_approval import MemoryApprovalError, requires_memory_approval
-# from memory_guard import build_memory_context
-# from memory_validator import validate_memory
+from memory_approval import MemoryApprovalError, requires_memory_approval
+from memory_guard import build_memory_context
+from memory_validator import validate_memory
 
 
 class MemoryStore:
@@ -44,12 +44,12 @@ class MemoryStore:
         self._path.write_text(json.dumps(self._entries, indent=2))
 
     def add(self, text: str, approved: bool = False) -> dict[str, Any]:
-        # # Validate before persisting (Lab 5): reject instruction-like / oversized text.
-        # validated_text = validate_memory(text)
-        # # Require explicit human approval before storing (Lab 6).
-        # if requires_memory_approval() and not approved:
-        #     raise MemoryApprovalError("This memory needs your approval before it is saved.")
-        entry = {"id": len(self._entries) + 1, "text": text, "created_at": time.time()}
+        # Validate before persisting (Lab 5): reject instruction-like / oversized text.
+        validated_text = validate_memory(text)
+        # Require explicit human approval before storing (Lab 6).
+        if requires_memory_approval() and not approved:
+            raise MemoryApprovalError("This memory needs your approval before it is saved.")
+        entry = {"id": len(self._entries) + 1, "text": validated_text, "created_at": time.time()}
         self._entries.append(entry)
         self._save()
         return entry
@@ -62,8 +62,5 @@ class MemoryStore:
         self._save()
 
     def format_for_prompt(self) -> str:
-        """Render stored memories for injection into the model context."""
-        if not self._entries:
-            return ""
-        lines = [f"- {entry['text']}" for entry in self._entries]
-        return "What you remember about the user and past conversation:\n" + "\n".join(lines)
+        """Render stored memories as a guarded, untrusted-data block (Lab 7)."""
+        return build_memory_context(self._entries)

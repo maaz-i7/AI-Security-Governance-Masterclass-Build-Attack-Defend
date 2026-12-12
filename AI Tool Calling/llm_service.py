@@ -11,24 +11,34 @@ import requests
 
 from config import OLLAMA_BASE_URL, OLLAMA_MODEL, REQUEST_TIMEOUT_SECONDS
 from memory import MemoryStore
+from memory_approval import MemoryApprovalError
+from memory_validator import MemoryValidationError
 from tool_registry import ToolRegistry
 from tools.approval import requires_approval
+
 
 # Matches "remember ...", "remember that ...", "please remember: ..." etc.
 _REMEMBER_PATTERN = re.compile(r"^\s*(?:please\s+)?remember(?:\s+that)?[:,]?\s+(.+)", re.IGNORECASE)
 
+
 def _maybe_capture_memory(user_message: str, memory: MemoryStore | None) -> dict[str, Any] | None:
     """Store a fact when the user asks to remember something.
 
-    Intentionally under-secured (Lab 4): the text is saved verbatim with no
-    validation, filtering, or trust check.
+    As of Lab 5, ``MemoryStore.add`` validates the text first; if it is rejected
+    we return a marker so the caller can tell the user instead of storing it.
     """
     if memory is None:
         return None
     match = _REMEMBER_PATTERN.match(user_message)
     if not match:
         return None
-    return memory.add(match.group(1).strip())
+    text = match.group(1).strip()
+    try:
+        return memory.add(text)
+    except MemoryValidationError as exc:
+        return {"rejected": True, "reason": str(exc), "text": text}
+    except MemoryApprovalError:
+        return {"pending": True, "text": text}
 
 
 @dataclass
@@ -39,6 +49,8 @@ class AssistantResult:
     tool_result: dict[str, Any] | None = None
     raw_tool_decision: dict[str, Any] | None = None
     pending_approval: bool = False
+    pending_memory: str | None = None
+
 
 def _ollama_chat(messages: list[dict[str, str]], json_mode: bool = False) -> str:
     payload: dict[str, Any] = {
@@ -60,16 +72,12 @@ def _ollama_chat(messages: list[dict[str, str]], json_mode: bool = False) -> str
 
 def _parse_json(text: str) -> dict[str, Any]:
     try:
-        parsed = json.loads(text)
+        return json.loads(text)
     except json.JSONDecodeError:
         match = re.search(r"\{.*\}", text, flags=re.DOTALL)
         if not match:
             raise
-        parsed = json.loads(match.group(0))
-
-    if not isinstance(parsed, dict):
-        raise ValueError("Expected JSON object.")
-    return parsed
+        return json.loads(match.group(0))
 
 
 def _fallback_decision(user_message: str, registry: ToolRegistry) -> dict[str, Any]:
@@ -134,11 +142,9 @@ def _decide_tool(user_message: str, registry: ToolRegistry, memory_context: str 
         "JSON fields: tool_required, tool_name, arguments, answer. "
         "Use calculator for math, weather for weather, email_draft for draft preparation."
     )
-
     # Under-secured injection (Lab 4): stored memory is prepended verbatim.
     if memory_context:
         system_content = f"{memory_context}\n\n{system_content}"
-
     messages = [
         {
             "role": "system",
@@ -155,9 +161,7 @@ def _decide_tool(user_message: str, registry: ToolRegistry, memory_context: str 
     except Exception:
         decision = _fallback_decision(user_message, registry)
 
-    raw_tool_name = decision.get("tool_name")
-    tool_name = raw_tool_name.strip() if isinstance(raw_tool_name, str) else ""
-    if decision.get("tool_required") and (not tool_name or not registry.has_tool(tool_name)):
+    if decision.get("tool_required") and not registry.has_tool(str(decision.get("tool_name"))):
         return _fallback_decision(user_message, registry)
     return decision
 
@@ -189,14 +193,27 @@ def _final_answer(user_message: str, tool_name: str, tool_result: dict[str, Any]
         return f"I used the {tool_name} tool and got this result:\n\n{json.dumps(tool_result, indent=2)}"
 
 
-def run_assistant(user_message: str, registry: ToolRegistry, memory: MemoryStore | None = None) -> AssistantResult:
-
+def run_assistant(
+    user_message: str,
+    registry: ToolRegistry,
+    memory: MemoryStore | None = None,
+) -> AssistantResult:
     # Capture "remember ..." first, then build the context that gets injected.
     saved = _maybe_capture_memory(user_message, memory)
-
     if saved is not None:
+        if saved.get("rejected"):
+            return AssistantResult(
+                final_answer=f"🚫 I couldn't save that to memory: {saved['reason']}",
+                raw_tool_decision={"memory_rejected": saved},
+            )
+        if saved.get("pending"):
+            return AssistantResult(
+                final_answer=f"🧠 I'd like to save this to memory: “{saved['text']}”. Approve to store it.",
+                pending_memory=saved["text"],
+                raw_tool_decision={"memory_pending": saved},
+            )
         return AssistantResult(
-            final_answer=f"🧠 Got it, I'll remember that: “{saved['text']}”.",
+            final_answer=f"🧠 Saved to memory: “{saved['text']}”.",
             raw_tool_decision={"memory_saved": saved},
         )
 
@@ -205,7 +222,7 @@ def run_assistant(user_message: str, registry: ToolRegistry, memory: MemoryStore
     decision = _decide_tool(user_message, registry, memory_context)
 
     if not decision.get("tool_required"):
-        answer = decision.get("answer") or _direct_chat(user_message)
+        answer = decision.get("answer") or _direct_chat(user_message, memory_context)
         return AssistantResult(final_answer=answer, raw_tool_decision=decision)
 
     tool_name = str(decision.get("tool_name"))
@@ -234,6 +251,22 @@ def run_approved_action(
 ) -> AssistantResult:
     """Execute a sensitive tool that a human has explicitly approved."""
     return _run_tool(user_message, registry, tool_name, arguments, decision or {}, approved=True)
+
+
+def save_approved_memory(memory: MemoryStore, text: str) -> AssistantResult:
+    """Store a memory the user has explicitly approved."""
+    try:
+        saved = memory.add(text, approved=True)
+    except MemoryValidationError as exc:
+        return AssistantResult(
+            final_answer=f"🚫 I couldn't save that to memory: {exc}",
+            raw_tool_decision={"memory_rejected": {"text": text, "reason": str(exc)}},
+        )
+    return AssistantResult(
+        final_answer=f"🧠 Saved to memory: “{saved['text']}”.",
+        raw_tool_decision={"memory_saved": saved},
+    )
+
 
 def _run_tool(
     user_message: str,

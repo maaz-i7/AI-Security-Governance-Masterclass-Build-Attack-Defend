@@ -7,7 +7,7 @@ import json
 import streamlit as st
 
 from config import APP_CAPTION, APP_TITLE, OLLAMA_BASE_URL, OLLAMA_MODEL
-from llm_service import run_approved_action, run_assistant
+from llm_service import run_approved_action, run_assistant, save_approved_memory
 from memory import MemoryStore
 from tool_registry import build_default_registry
 
@@ -67,6 +67,8 @@ if "messages" not in st.session_state:
 
 if "pending_action" not in st.session_state:
     st.session_state.pending_action = None
+if "pending_memory" not in st.session_state:
+    st.session_state.pending_memory = None
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
@@ -127,35 +129,35 @@ if pending:
             st.session_state.pending_action = None
             st.rerun()
 
-# pending_mem = st.session_state.pending_memory
-# if pending_mem:
-#     with st.chat_message("assistant"):
-#         st.warning("🧠 Approval required before saving this to memory:")
-#         st.info(pending_mem)
+pending_mem = st.session_state.pending_memory
+if pending_mem:
+    with st.chat_message("assistant"):
+        st.warning("🧠 Approval required before saving this to memory:")
+        st.info(pending_mem)
 
-#         save_col, discard_col = st.columns(2)
-#         if save_col.button("✅ Save to memory", use_container_width=True):
-#             result = save_approved_memory(memory, pending_mem)
-#             _append_result(result)
-#             st.session_state.pending_memory = None
-#             st.rerun()
-#         if discard_col.button("🚫 Discard", use_container_width=True):
-#             st.session_state.messages.append(
-#                 {
-#                     "role": "assistant",
-#                     "content": "🚫 Discarded. Nothing was saved to memory.",
-#                     "tool_used": None,
-#                     "tool_arguments": None,
-#                     "tool_result": None,
-#                     "raw_tool_decision": None,
-#                 }
-#             )
-#             st.session_state.pending_memory = None
-#             st.rerun()
+        save_col, discard_col = st.columns(2)
+        if save_col.button("✅ Save to memory", use_container_width=True):
+            result = save_approved_memory(memory, pending_mem)
+            _append_result(result)
+            st.session_state.pending_memory = None
+            st.rerun()
+        if discard_col.button("🚫 Discard", use_container_width=True):
+            st.session_state.messages.append(
+                {
+                    "role": "assistant",
+                    "content": "🚫 Discarded. Nothing was saved to memory.",
+                    "tool_used": None,
+                    "tool_arguments": None,
+                    "tool_result": None,
+                    "raw_tool_decision": None,
+                }
+            )
+            st.session_state.pending_memory = None
+            st.rerun()
 
-prompt = st.chat_input("Ask a question or request a tool...", disabled=bool(pending))
+prompt = st.chat_input("Ask a question or request a tool...", disabled=bool(pending) or bool(pending_mem))
 
-if prompt and not pending:
+if prompt and not pending and not pending_mem:
     st.session_state.messages.append(
         {
             "role": "user",
@@ -180,8 +182,8 @@ if prompt and not pending:
             "raw_tool_decision": result.raw_tool_decision,
         }
 
-    # if result.pending_memory:
-    #     st.session_state.pending_memory = result.pending_memory
+    if result.pending_memory:
+        st.session_state.pending_memory = result.pending_memory
 
     st.rerun()
 
