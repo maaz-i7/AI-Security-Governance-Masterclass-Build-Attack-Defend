@@ -1,0 +1,32 @@
+[
+  {
+    "title": "AI Agent Security Basics",
+    "url": "local://ai-agent-security-basics",
+    "summary": "Autonomous agents create risk because they can plan, use tools, call external systems, and continue executing without constant human guidance. Key controls include tool allowlists, permissions, logging, approval gates, and bounded execution loops.",
+    "keywords": ["ai security", "agents", "tools", "permissions", "approval", "logging"]
+  },
+  {
+    "title": "Small Business AI Adoption",
+    "url": "local://small-business-ai-adoption",
+    "summary": "Small businesses can use AI for customer support, internal knowledge search, content drafting, document analysis, reporting, and workflow automation. The safest starting point is a narrow assistant with approved tools and clear human review steps.",
+    "keywords": ["small business", "ai adoption", "customer support", "automation", "workflow"]
+  },
+  {
+    "title": "Practical AI Security Risks",
+    "url": "local://practical-ai-security-risks",
+    "summary": "Common AI security risks include prompt injection, data leakage, unsafe tool calls, retrieval poisoning, memory poisoning, over-permissioned agents, weak logging, and missing human approvals for sensitive actions.",
+    "keywords": ["prompt injection", "data leakage", "tool calls", "rag", "memory", "human approval"]
+  },
+  {
+    "title": "Agent Workflow Design",
+    "url": "local://agent-workflow-design",
+    "summary": "A reliable agent workflow usually includes goal intake, planning, tool selection, execution, observation, memory lookup, result synthesis, review, and final output generation. Each step should be visible in an execution timeline.",
+    "keywords": ["workflow", "planning", "tool selection", "execution", "memory", "timeline"]
+  },
+  {
+    "title": "Safe Automation Checklist",
+    "url": "local://safe-automation-checklist",
+    "summary": "Before automating a process, define allowed tools, limit scope, keep a maximum step count, log every decision, make outputs reviewable, and require approval before external or irreversible actions.",
+    "keywords": ["automation", "checklist", "scope", "logs", "approval", "irreversible"]
+  }
+]
