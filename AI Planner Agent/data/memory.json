@@ -1,5 +1,6 @@
 {
   "preferred_output_style": "Use beginner-friendly explanations with clear sections and practical action items.",
   "course_context": "This agent is being built for the AI Security Masterclass Section 11 lab.",
-  "security_checks": "List of key checks from vendor document"
+  "security_checks": "List of key checks from vendor document",
+  "report_content": "Summary of key findings, practical action items, and insights for educators and parents."
 }

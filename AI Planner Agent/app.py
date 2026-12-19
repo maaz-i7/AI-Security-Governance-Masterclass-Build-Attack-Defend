@@ -75,6 +75,7 @@ def render_sidebar() -> None:
     st.sidebar.write("- Goal intake")
     st.sidebar.write("- Planning")
     st.sidebar.write("- Tool registry")
+    st.sidebar.write("- Human approval gate")
     st.sidebar.write("- Persistent memory")
     st.sidebar.write("- Execution timeline")
     st.sidebar.write("- Final saved output")
@@ -92,18 +93,65 @@ def apply_runtime_overrides(config):
 def start_run(goal: str) -> None:
     config = apply_runtime_overrides(get_config())
     agent = AutonomousPlannerAgent(config)
-    with st.spinner("Planning and executing the goal..."):
-        result = agent.run(goal)
+    with st.spinner("Planning the goal into steps..."):
+        plan = agent.create_plan(goal)
+    st.session_state["agent"] = agent
     st.session_state["run"] = {
         "goal": goal,
-        "plan": result.plan,
-        "records": result.records,
-        "final_answer": result.final_answer,
-        "report_path": result.report_path,
+        "plan": plan,
+        "records": [],
+        "cursor": 0,
+        "phase": "executing",
+        "pending": None,
+        "final_answer": None,
+        "report_path": None,
         "provider": config.model_provider,
         "model": config.active_model_name,
     }
 
+def advance_run() -> None:
+    """Run steps until the plan is done or the agent hits a step needing approval."""
+    run = st.session_state["run"]
+    agent = st.session_state["agent"]
+    plan = run["plan"]
+    limit = min(len(plan), agent.config.max_steps)
+
+    while run["cursor"] < limit:
+        step = plan[run["cursor"]]
+        # permission = agent.check_permission(step)
+        # if not permission.allowed:
+        #     run["records"].append(agent.blocked_record(step, permission.reason))
+        #     run["cursor"] += 1
+        #     continue
+        # verdict = agent.review_decision(step)
+        # if not verdict.safe:
+        #     run["records"].append(agent.unsafe_record(step, verdict.reason))
+        #     run["cursor"] += 1
+        #     continue
+        if agent.requires_approval(step):
+            run["pending"] = agent.approval_policy.describe(step)
+            return  # stop and wait for a human decision
+        run["records"].append(agent.execute_step(step, run["records"]))
+        run["cursor"] += 1
+
+    with st.spinner("Writing the final report..."):
+        final_answer, report_path = agent.finalize(run["goal"], plan, run["records"])
+    run["final_answer"] = final_answer
+    run["report_path"] = report_path
+    run["phase"] = "done"
+    run["pending"] = None
+
+def resolve_pending(approved: bool) -> None:
+    """Apply a human decision to the step currently waiting for approval."""
+    run = st.session_state["run"]
+    agent = st.session_state["agent"]
+    step = run["plan"][run["cursor"]]
+    if approved:
+        run["records"].append(agent.execute_step(step, run["records"]))
+    else:
+        run["records"].append(agent.denied_record(step))
+    run["cursor"] += 1
+    run["pending"] = None
 
 render_sidebar()
 
@@ -137,41 +185,67 @@ run = st.session_state.get("run")
 if run:
     st.info(f"Running with provider `{run['provider']}` and model `{run['model']}`")
     render_plan(run["plan"])
+
+    if run["phase"] == "executing" and run["pending"] is None:
+        advance_run()
+
+    pending = run["pending"]
+    if pending is not None:
+        st.subheader("⏸️ Human approval required")
+        st.warning(
+            f"Step {pending.step_id} wants to run the sensitive tool "
+            f"`{pending.tool_name}`. The agent is paused until you decide."
+        )
+        st.write(f"**Planned action:** {pending.description}")
+        st.write("**Tool input:**")
+        st.json(pending.tool_input)
+
+        approve_col, deny_col = st.columns(2)
+        with approve_col:
+            if st.button("✅ Approve", type="primary", key=f"approve_{pending.step_id}"):
+                resolve_pending(True)
+                st.rerun()
+        with deny_col:
+            if st.button("🚫 Deny", key=f"deny_{pending.step_id}"):
+                resolve_pending(False)
+                st.rerun()
+
     render_timeline(run["records"])
 
-    st.success("Agent run complete")
+    if run["phase"] == "done":
+        st.success("Agent run complete")
 
-    st.subheader("3. Final Result")
-    st.markdown(run["final_answer"])
+        st.subheader("3. Final Result")
+        st.markdown(run["final_answer"])
 
-    if run["report_path"]:
-        report_file = Path(run["report_path"])
-        st.success(f"Saved final report: {report_file}")
-        if report_file.exists():
-            st.download_button(
-                "Download final report",
-                data=report_file.read_text(encoding="utf-8"),
-                file_name=report_file.name,
-                mime="text/markdown",
+        if run["report_path"]:
+            report_file = Path(run["report_path"])
+            st.success(f"Saved final report: {report_file}")
+            if report_file.exists():
+                st.download_button(
+                    "Download final report",
+                    data=report_file.read_text(encoding="utf-8"),
+                    file_name=report_file.name,
+                    mime="text/markdown",
+                )
+
+        with st.expander("Raw result object"):
+            st.json(
+                {
+                    "goal": run["goal"],
+                    "plan": [
+                        {
+                            "step_id": step.step_id,
+                            "description": step.description,
+                            "tool": step.tool_call.name,
+                            "tool_input": step.tool_call.arguments,
+                            "reason": step.reason,
+                        }
+                        for step in run["plan"]
+                    ],
+                    "records": [record.__dict__ for record in run["records"]],
+                    "report_path": run["report_path"],
+                }
             )
-
-    with st.expander("Raw result object"):
-        st.json(
-            {
-                "goal": run["goal"],
-                "plan": [
-                    {
-                        "step_id": step.step_id,
-                        "description": step.description,
-                        "tool": step.tool_call.name,
-                        "tool_input": step.tool_call.arguments,
-                        "reason": step.reason,
-                    }
-                    for step in run["plan"]
-                ],
-                "records": [record.__dict__ for record in run["records"]],
-                "report_path": run["report_path"],
-            }
-        )
 else:
     st.info("Enter a goal and click **Run Autonomous Agent** to begin the lab demo.")
