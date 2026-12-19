@@ -4,7 +4,7 @@ from typing import Callable
 
 from src.approval import ApprovalPolicy
 from src.config import AppConfig
-# from src.decision_guard import DecisionGuard, GuardVerdict
+from src.decision_guard import DecisionGuard, GuardVerdict
 from src.llm_service import LLMService
 from src.memory_store import MemoryStore
 from src.models import AgentRunResult, ExecutionRecord, PlanStep, now_iso
@@ -32,7 +32,7 @@ class AutonomousPlannerAgent:
             allowed_tools=set(self.tools.handlers),
             allow_web=config.allow_web,
         )
-        # self.guard: DecisionGuard | None = DecisionGuard()
+        self.guard: DecisionGuard | None = DecisionGuard()
 
     def run(self, goal: str, approval_callback: ApprovalCallback | None = None) -> AgentRunResult:
         plan = self.create_plan(goal)
@@ -42,10 +42,10 @@ class AutonomousPlannerAgent:
             if not permission.allowed:
                 records.append(self.blocked_record(step, permission.reason))
                 continue
-            # verdict = self.review_decision(step)
-            # if not verdict.safe:
-            #     records.append(self.unsafe_record(step, verdict.reason))
-            #     continue
+            verdict = self.review_decision(step)
+            if not verdict.safe:
+                records.append(self.unsafe_record(step, verdict.reason))
+                continue
             if self.requires_approval(step):
                 approved = approval_callback(step) if approval_callback else True
                 if not approved:
@@ -71,10 +71,10 @@ class AutonomousPlannerAgent:
     def check_permission(self, step: PlanStep) -> PermissionResult:
         return self.permissions.check_step(step)
 
-    # def review_decision(self, step: PlanStep) -> GuardVerdict:
-    #     if self.guard is None:
-    #         return GuardVerdict(True, "Decision guard disabled.")
-    #     return self.guard.inspect_step(step)
+    def review_decision(self, step: PlanStep) -> GuardVerdict:
+        if self.guard is None:
+            return GuardVerdict(True, "Decision guard disabled.")
+        return self.guard.inspect_step(step)
 
     def execute_step(self, step: PlanStep, prior_records: list[ExecutionRecord]) -> ExecutionRecord:
         started_at = now_iso()

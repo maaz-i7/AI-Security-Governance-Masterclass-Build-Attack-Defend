@@ -9,6 +9,7 @@ from src.config import get_config
 from src.executor import AutonomousPlannerAgent
 from src.sample_tasks import SAMPLE_TASKS
 from src.permissions import ALL_TOOLS, PermissionPolicy
+from src.decision_guard import DecisionGuard
 
 
 st.set_page_config(
@@ -86,12 +87,12 @@ def render_sidebar() -> None:
         key="allow_web",
         help="When off, browse_source may only open local:// sources.",
     )
-    # st.sidebar.toggle(
-    #     "Decision guard (block injection & unsafe targets)",
-    #     value=True,
-    #     key="guard_enabled",
-    #     help="Inspects each planned action for prompt injection and unsafe URLs before it runs.",
-    # )
+    st.sidebar.toggle(
+        "Decision guard (block injection & unsafe targets)",
+        value=True,
+        key="guard_enabled",
+        help="Inspects each planned action for prompt injection and unsafe URLs before it runs.",
+    )
     
     st.sidebar.divider()
     st.sidebar.write("**This lab demonstrates:**")
@@ -120,7 +121,7 @@ def start_run(goal: str) -> None:
         allowed_tools=set(st.session_state.get("allowed_tools", ALL_TOOLS)),
         allow_web=st.session_state.get("allow_web", False),
     )
-    # agent.guard = DecisionGuard() if st.session_state.get("guard_enabled", True) else None
+    agent.guard = DecisionGuard() if st.session_state.get("guard_enabled", True) else None
     with st.spinner("Planning the goal into steps..."):
         plan = agent.create_plan(goal)
     st.session_state["agent"] = agent
@@ -151,11 +152,11 @@ def advance_run() -> None:
             run["records"].append(agent.blocked_record(step, permission.reason))
             run["cursor"] += 1
             continue
-        # verdict = agent.review_decision(step)
-        # if not verdict.safe:
-        #     run["records"].append(agent.unsafe_record(step, verdict.reason))
-        #     run["cursor"] += 1
-        #     continue
+        verdict = agent.review_decision(step)
+        if not verdict.safe:
+            run["records"].append(agent.unsafe_record(step, verdict.reason))
+            run["cursor"] += 1
+            continue
         if agent.requires_approval(step):
             run["pending"] = agent.approval_policy.describe(step)
             return  # stop and wait for a human decision
