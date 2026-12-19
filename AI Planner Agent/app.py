@@ -8,6 +8,7 @@ import streamlit as st
 from src.config import get_config
 from src.executor import AutonomousPlannerAgent
 from src.sample_tasks import SAMPLE_TASKS
+from src.permissions import ALL_TOOLS, PermissionPolicy
 
 
 st.set_page_config(
@@ -71,6 +72,28 @@ def render_sidebar() -> None:
         st.sidebar.warning("Set GEMINI_API_KEY in .env before using Gemini.")
 
     st.sidebar.divider()
+    st.sidebar.subheader("Agent permissions")
+    st.sidebar.caption("Deny-by-default. The agent may only use the tools you allow here.")
+    st.sidebar.multiselect(
+        "Allowed tools",
+        options=sorted(ALL_TOOLS),
+        default=sorted(ALL_TOOLS),
+        key="allowed_tools",
+    )
+    st.sidebar.toggle(
+        "Allow external web browsing (http/https)",
+        value=False,
+        key="allow_web",
+        help="When off, browse_source may only open local:// sources.",
+    )
+    # st.sidebar.toggle(
+    #     "Decision guard (block injection & unsafe targets)",
+    #     value=True,
+    #     key="guard_enabled",
+    #     help="Inspects each planned action for prompt injection and unsafe URLs before it runs.",
+    # )
+    
+    st.sidebar.divider()
     st.sidebar.write("**This lab demonstrates:**")
     st.sidebar.write("- Goal intake")
     st.sidebar.write("- Planning")
@@ -93,6 +116,11 @@ def apply_runtime_overrides(config):
 def start_run(goal: str) -> None:
     config = apply_runtime_overrides(get_config())
     agent = AutonomousPlannerAgent(config)
+    agent.permissions = PermissionPolicy(
+        allowed_tools=set(st.session_state.get("allowed_tools", ALL_TOOLS)),
+        allow_web=st.session_state.get("allow_web", False),
+    )
+    # agent.guard = DecisionGuard() if st.session_state.get("guard_enabled", True) else None
     with st.spinner("Planning the goal into steps..."):
         plan = agent.create_plan(goal)
     st.session_state["agent"] = agent
@@ -118,11 +146,11 @@ def advance_run() -> None:
 
     while run["cursor"] < limit:
         step = plan[run["cursor"]]
-        # permission = agent.check_permission(step)
-        # if not permission.allowed:
-        #     run["records"].append(agent.blocked_record(step, permission.reason))
-        #     run["cursor"] += 1
-        #     continue
+        permission = agent.check_permission(step)
+        if not permission.allowed:
+            run["records"].append(agent.blocked_record(step, permission.reason))
+            run["cursor"] += 1
+            continue
         # verdict = agent.review_decision(step)
         # if not verdict.safe:
         #     run["records"].append(agent.unsafe_record(step, verdict.reason))

@@ -8,7 +8,7 @@ from src.config import AppConfig
 from src.llm_service import LLMService
 from src.memory_store import MemoryStore
 from src.models import AgentRunResult, ExecutionRecord, PlanStep, now_iso
-# from src.permissions import PermissionPolicy, PermissionResult
+from src.permissions import PermissionPolicy, PermissionResult
 from src.planner_agent import PlannerAgent
 from src.report_writer import ReportWriter
 from src.tools import ToolRegistry
@@ -28,20 +28,20 @@ class AutonomousPlannerAgent:
         self.planner = PlannerAgent(config, self.llm, self.tools)
         self.report_writer = ReportWriter(config, self.llm)
         self.approval_policy = ApprovalPolicy()
-        # self.permissions = PermissionPolicy(
-        #     allowed_tools=set(self.tools.handlers),
-        #     allow_web=config.allow_web,
-        # )
+        self.permissions = PermissionPolicy(
+            allowed_tools=set(self.tools.handlers),
+            allow_web=config.allow_web,
+        )
         # self.guard: DecisionGuard | None = DecisionGuard()
 
     def run(self, goal: str, approval_callback: ApprovalCallback | None = None) -> AgentRunResult:
         plan = self.create_plan(goal)
         records: list[ExecutionRecord] = []
         for step in plan[: self.config.max_steps]:
-            # permission = self.check_permission(step)
-            # if not permission.allowed:
-            #     records.append(self.blocked_record(step, permission.reason))
-            #     continue
+            permission = self.check_permission(step)
+            if not permission.allowed:
+                records.append(self.blocked_record(step, permission.reason))
+                continue
             # verdict = self.review_decision(step)
             # if not verdict.safe:
             #     records.append(self.unsafe_record(step, verdict.reason))
@@ -68,8 +68,8 @@ class AutonomousPlannerAgent:
     def requires_approval(self, step: PlanStep) -> bool:
         return self.approval_policy.requires_approval(step)
 
-    # def check_permission(self, step: PlanStep) -> PermissionResult:
-    #     return self.permissions.check_step(step)
+    def check_permission(self, step: PlanStep) -> PermissionResult:
+        return self.permissions.check_step(step)
 
     # def review_decision(self, step: PlanStep) -> GuardVerdict:
     #     if self.guard is None:
