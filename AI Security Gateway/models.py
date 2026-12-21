@@ -68,25 +68,25 @@ class MemoryWrite:
     scope: str = "user"  # user | session | system | global
 
 
-# @dataclass
-# class AgentStep:
-#     """One planned step in a multi-step agent plan."""
+@dataclass
+class AgentStep:
+    """One planned step in a multi-step agent plan."""
 
-#     action: str
-#     target: str = ""
-#     description: str = ""
+    action: str
+    target: str = ""
+    description: str = ""
 
 
-# @dataclass
-# class AgentPlan:
-#     """A multi-step plan an autonomous agent intends to execute.
+@dataclass
+class AgentPlan:
+    """A multi-step plan an autonomous agent intends to execute.
 
-#     Delta Lab 5 reviews the whole plan before execution, so risky external
-#     actions and read-then-exfiltrate chains are caught before any step runs.
-#     """
+    Delta Lab 5 reviews the whole plan before execution, so risky external
+    actions and read-then-exfiltrate chains are caught before any step runs.
+    """
 
-#     goal: str
-#     steps: list[AgentStep] = field(default_factory=list)
+    goal: str
+    steps: list[AgentStep] = field(default_factory=list)
 
 
 @dataclass
@@ -103,7 +103,7 @@ class GatewayRequest:
     tool_calls: list[ToolCall] = field(default_factory=list)
     granted_permissions: list[str] = field(default_factory=list)
     memory_writes: list[MemoryWrite] = field(default_factory=list)
-    # agent_plan: "AgentPlan | None" = None
+    agent_plan: "AgentPlan | None" = None
 
 
 @dataclass
