@@ -55,17 +55,17 @@ class ToolCall:
     arguments: dict[str, Any] = field(default_factory=dict)
 
 
-# @dataclass
-# class MemoryWrite:
-#     """A value the assistant wants to persist to long-term memory.
+@dataclass
+class MemoryWrite:
+    """A value the assistant wants to persist to long-term memory.
 
-#     Delta Lab 4 validates memory writes *before* they are persisted, so poisoned
-#     instructions or secrets never get stored to be silently recalled later.
-#     """
+    Delta Lab 4 validates memory writes *before* they are persisted, so poisoned
+    instructions or secrets never get stored to be silently recalled later.
+    """
 
-#     key: str
-#     value: str
-#     scope: str = "user"  # user | session | system | global
+    key: str
+    value: str
+    scope: str = "user"  # user | session | system | global
 
 
 # @dataclass
@@ -99,10 +99,10 @@ class GatewayRequest:
     requested_action: str = "chat"
     context_type: str = "chat"
     metadata: dict[str, Any] = field(default_factory=dict)
-    # retrieved_context: list[RetrievedDocument] = field(default_factory=list)
-    # tool_calls: list[ToolCall] = field(default_factory=list)
-    # granted_permissions: list[str] = field(default_factory=list)
-    # memory_writes: list[MemoryWrite] = field(default_factory=list)
+    retrieved_context: list[RetrievedDocument] = field(default_factory=list)
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    granted_permissions: list[str] = field(default_factory=list)
+    memory_writes: list[MemoryWrite] = field(default_factory=list)
     # agent_plan: "AgentPlan | None" = None
 
 
