@@ -10,7 +10,7 @@ from risk_scoring import risk_level_from_score, score_findings
 from security_modules import SecurityModule, default_placeholder_modules
 from security_modules.prompt_validation import PromptValidationModule
 from security_modules.rag_security import RagSecurityModule
-# from security_modules.tool_security import ToolSecurityModule
+from security_modules.tool_security import ToolSecurityModule
 # from security_modules.memory_security import MemorySecurityModule
 # from security_modules.agent_security import AgentSecurityModule
 
@@ -20,7 +20,7 @@ from security_modules.rag_security import RagSecurityModule
 REAL_MODULES: dict[str, type[SecurityModule]] = {
     "prompt_validation": PromptValidationModule,
     "rag_security": RagSecurityModule,
-    # "tool_security": ToolSecurityModule,
+    "tool_security": ToolSecurityModule,
     # "memory_security": MemorySecurityModule,
     # "agent_security": AgentSecurityModule,
 }
@@ -155,11 +155,6 @@ class PolicyEngine:
             )
         ]
 
-    # def _run_context_type_policies(self, request: GatewayRequest) -> list[SecurityFinding]:
-    #     # Delta Labs 1–5 delivered a real security module for every context type
-    #     # (prompt, rag, tool, memory, agent), so the "integration pending"
-    #     # placeholder is fully retired.
-    #     return []
     def _run_context_type_policies(self, request: GatewayRequest) -> list[SecurityFinding]:
         context_type = (request.context_type or "chat").strip().lower()
         if context_type not in {"rag", "tool", "memory", "agent"}:
