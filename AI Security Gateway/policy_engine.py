@@ -9,7 +9,7 @@ from models import GatewayAction, GatewayDecision, GatewayRequest, RiskLevel, Se
 from risk_scoring import risk_level_from_score, score_findings
 from security_modules import SecurityModule, default_placeholder_modules
 from security_modules.prompt_validation import PromptValidationModule
-# from security_modules.rag_security import RagSecurityModule
+from security_modules.rag_security import RagSecurityModule
 # from security_modules.tool_security import ToolSecurityModule
 # from security_modules.memory_security import MemorySecurityModule
 # from security_modules.agent_security import AgentSecurityModule
@@ -17,13 +17,13 @@ from security_modules.prompt_validation import PromptValidationModule
 
 # Real modules replace their placeholder slot by name as each delta lab lands.
 # As of Delta Lab 5 every slot is implemented — no placeholders remain.
-# REAL_MODULES: dict[str, type[SecurityModule]] = {
-#     "prompt_validation": PromptValidationModule,
-#     "rag_security": RagSecurityModule,
-#     "tool_security": ToolSecurityModule,
-#     "memory_security": MemorySecurityModule,
-#     "agent_security": AgentSecurityModule,
-# }
+REAL_MODULES: dict[str, type[SecurityModule]] = {
+    "prompt_validation": PromptValidationModule,
+    "rag_security": RagSecurityModule,
+    # "tool_security": ToolSecurityModule,
+    # "memory_security": MemorySecurityModule,
+    # "agent_security": AgentSecurityModule,
+}
 
 
 def default_gateway_modules() -> list[SecurityModule]:
@@ -35,10 +35,8 @@ def default_gateway_modules() -> list[SecurityModule]:
 
     modules: list[SecurityModule] = []
     for module in default_placeholder_modules():
-        if module.name == "prompt_validation":
-            modules.append(PromptValidationModule())
-        else:
-            modules.append(module)
+        real = REAL_MODULES.get(module.name)
+        modules.append(real() if real else module)
     return modules
 
 

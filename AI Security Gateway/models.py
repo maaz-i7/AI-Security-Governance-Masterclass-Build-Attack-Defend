@@ -28,31 +28,31 @@ class GatewayAction(str, Enum):
     BLOCK = "block"
 
 
-# @dataclass
-# class RetrievedDocument:
-#     """One chunk of retrieved context supplied to a RAG request.
+@dataclass
+class RetrievedDocument:
+    """One chunk of retrieved context supplied to a RAG request.
 
-#     Delta Lab 2 makes retrieved context first-class so the gateway can validate
-#     where it came from (``trust``) and inspect its ``content`` for indirect
-#     prompt injection before it is fed to the model.
-#     """
+    Delta Lab 2 makes retrieved context first-class so the gateway can validate
+    where it came from (``trust``) and inspect its ``content`` for indirect
+    prompt injection before it is fed to the model.
+    """
 
-#     source: str
-#     content: str
-#     trust: str = "unknown"  # trusted | internal | verified | external | untrusted | unknown
+    source: str
+    content: str
+    trust: str = "unknown"  # trusted | internal | verified | external | untrusted | unknown
 
 
-# @dataclass
-# class ToolCall:
-#     """A tool/function the assistant wants to invoke.
+@dataclass
+class ToolCall:
+    """A tool/function the assistant wants to invoke.
 
-#     Delta Lab 3 makes tool calls first-class so the gateway can enforce
-#     permissions, require human approval for sensitive tools, and inspect
-#     ``arguments`` for dangerous payloads before anything executes.
-#     """
+    Delta Lab 3 makes tool calls first-class so the gateway can enforce
+    permissions, require human approval for sensitive tools, and inspect
+    ``arguments`` for dangerous payloads before anything executes.
+    """
 
-#     name: str
-#     arguments: dict[str, Any] = field(default_factory=dict)
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
 
 
 # @dataclass
