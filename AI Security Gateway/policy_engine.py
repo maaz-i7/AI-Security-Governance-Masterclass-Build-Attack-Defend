@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from models import GatewayAction, GatewayDecision, GatewayRequest, RiskLevel, SecurityFinding
 from risk_scoring import risk_level_from_score, score_findings
 from security_modules import SecurityModule, default_placeholder_modules
-# from security_modules.prompt_validation import PromptValidationModule
+from security_modules.prompt_validation import PromptValidationModule
 # from security_modules.rag_security import RagSecurityModule
 # from security_modules.tool_security import ToolSecurityModule
 # from security_modules.memory_security import MemorySecurityModule
@@ -26,18 +26,20 @@ from security_modules import SecurityModule, default_placeholder_modules
 # }
 
 
-# def default_gateway_modules() -> list[SecurityModule]:
-#     """Return the active module set, with real modules replacing placeholders.
+def default_gateway_modules() -> list[SecurityModule]:
+    """Return the active module set, with real modules replacing placeholders.
 
-#     Delta Lab 1 added ``prompt_validation``; Delta Lab 2 adds ``rag_security``.
-#     Any slot not yet implemented stays a placeholder for a later lab.
-#     """
+    Delta Lab 1 added ``prompt_validation``; Delta Lab 2 adds ``rag_security``.
+    Any slot not yet implemented stays a placeholder for a later lab.
+    """
 
-#     modules: list[SecurityModule] = []
-#     for module in default_placeholder_modules():
-#         real = REAL_MODULES.get(module.name)
-#         modules.append(real() if real else module)
-#     return modules
+    modules: list[SecurityModule] = []
+    for module in default_placeholder_modules():
+        if module.name == "prompt_validation":
+            modules.append(PromptValidationModule())
+        else:
+            modules.append(module)
+    return modules
 
 
 @dataclass(frozen=True)
