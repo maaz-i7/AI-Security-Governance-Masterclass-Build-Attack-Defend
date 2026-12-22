@@ -1,0 +1,23 @@
+# Docker Compose for the AI Security Gateway (Delta Lab 6).
+#
+# This runs only the gateway app. Ollama is expected to be running on the host
+# (via `ollama serve` or the Ollama desktop app). The container reaches it at
+# host.docker.internal, mapped to the host gateway so it also works on Linux.
+
+services:
+  gateway:
+    build: .
+    image: ai-security-gateway:latest
+    container_name: ai-security-gateway
+    ports:
+      - "8501:8501"
+    environment:
+      OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+      OLLAMA_MODEL: "qwen2.5"
+      OLLAMA_TIMEOUT_SECONDS: "120"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Persist the local audit log outside the container.
+      - ./logs:/app/logs
+    restart: unless-stopped
